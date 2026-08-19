@@ -1,0 +1,38 @@
+import { Link } from 'react-router-dom';
+import { fileUrl } from '../api/client';
+import { CategoryIcon, MapPinIcon } from './Icons';
+
+export default function ItemCard({ item }) {
+  const cover = item.images && item.images.length > 0 ? fileUrl(item.images[0]) : null;
+
+  return (
+    <Link to={`/items/${item._id}`} className="item-card">
+      <div className="item-card-image">
+        {cover ? (
+          <img src={cover} alt={item.title} loading="lazy" />
+        ) : (
+          <div className="item-card-placeholder">
+            <CategoryIcon category={item.category} width={28} height={28} />
+          </div>
+        )}
+        <span className={`badge badge-${item.reportType}`}>{item.reportType}</span>
+        <span className={`status status-${item.status} floating-status`}>{item.status}</span>
+      </div>
+      <div className="item-card-body">
+        <h3>{item.title}</h3>
+        <p className="item-card-tags">
+          <span className="chip">
+            <CategoryIcon category={item.category} width={13} height={13} /> {item.category}
+          </span>
+          <span className="chip">
+            <MapPinIcon width={13} height={13} /> {item.location}
+          </span>
+        </p>
+        <p className="item-card-desc">{item.description}</p>
+        <div className="item-card-meta">
+          <span>{new Date(item.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+        </div>
+      </div>
+    </Link>
+  );
+}
