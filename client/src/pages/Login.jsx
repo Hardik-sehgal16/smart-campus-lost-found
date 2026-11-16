@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { ShieldIcon, SparklesIcon, UsersIcon } from '../components/Icons';
+import { ShieldIcon, SparklesIcon, UsersIcon, CompassIcon } from '../components/Icons';
 
 export default function Login() {
   const { login } = useAuth();
@@ -33,12 +33,14 @@ export default function Login() {
   return (
     <div className="split-auth">
       <div className="split-auth-panel">
-        <Link to="/" className="brand brand-on-panel">
-          <span className="brand-mark">🎒</span>
-          <span>Campus Lost &amp; Found</span>
+        <Link to="/" className="brand">
+          <span className="brand-mark">
+            <CompassIcon />
+          </span>
+          <span>Reclaim</span>
         </Link>
         <h2>Reuniting people with what matters.</h2>
-        <p>Sign in to report items, track claims, and let our AI matching engine do the searching for you.</p>
+        <p>Sign in to report items, track claims, and let the AI matching engine do the searching for you.</p>
         <ul className="feature-list">
           <li>
             <SparklesIcon width={17} height={17} /> Smart AI-based match scoring

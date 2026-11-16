@@ -1,7 +1,10 @@
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../config/env');
+const { setIO } = require('./notify');
 
 const attachSocketServer = (io) => {
+  setIO(io);
+
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization;
 
@@ -20,10 +23,15 @@ const attachSocketServer = (io) => {
   });
 
   io.on('connection', (socket) => {
-    socket.join('security');
+    const { id, role } = socket.user || {};
+
+    if (id) socket.join(`user:${id}`);
+    if (role === 'security' || role === 'admin') socket.join('security');
 
     socket.on('security:join', () => {
-      socket.join('security');
+      if (socket.user?.role === 'security' || socket.user?.role === 'admin') {
+        socket.join('security');
+      }
     });
   });
 };

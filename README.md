@@ -4,7 +4,27 @@ A full-stack web application for managing lost and found items on campus with AI
 
 ## Project Status
 
-✅ **Milestone 1-4 Complete**: Full backend infrastructure with AI matching service
+✅ **Milestone 1-4 Complete** plus a polish pass: full-stack app with AI matching,
+real-time notifications, an admin analytics dashboard, and a zero-setup local dev mode.
+
+### What's new in the polish pass
+- **Runs with zero infrastructure** — no MongoDB, Redis, Docker or Python needed for
+  local dev. The server boots an in-memory MongoDB and seeds a demo dataset on first
+  start (`SEED_ON_START=false` to skip).
+- **Matching always works** — the Express layer calls the FastAPI service first and
+  transparently falls back to an in-process JS port of the same weighted algorithm
+  when that service is offline. Match records now store the per-component score
+  breakdown and a human-readable reason.
+- **Colour & brand** are first-class item fields and feed the matcher (the algorithm
+  was designed for them but the schema never had them).
+- **Real-time notifications** over Socket.IO — a navbar bell + toasts for new matches,
+  claim submissions and moderation decisions; lists live-refresh.
+- **Admin dashboard** — campus stats, an items-by-category chart, a match moderation
+  queue, and user role management, all on one page.
+- **Item status actually moves** — approving a claim marks the item `claimed` and
+  rejects competing claims; confirming a match marks both items `matched`.
+- **Edit item** page, richer item detail (score bars), login redirect-back, and
+  cascade cleanup of matches/claims when an item is deleted.
 
 ## Architecture
 
@@ -93,28 +113,35 @@ docker-compose up --build
 # - MongoDB: mongodb://localhost:27017
 ```
 
-### Local Development
+### Local Development (no Docker, no external services)
 
 **Backend Server:**
 ```bash
 cd server
 npm install
-npm run dev
-```
-
-**AI Service:**
-```bash
-cd ai-service
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+npm run dev          # boots in-memory MongoDB + seeds demo data on first run
 ```
 
 **Frontend Client:**
 ```bash
 cd client
 npm install
-npm start
+npm run dev          # Vite dev server on http://localhost:5173
 ```
+
+That's enough to use the whole app. Seeded logins (password `123456`):
+`admin@test.com` · `security@test.com` · `alice@test.com` · `bob@test.com`.
+
+**AI Service (optional — the JS fallback covers matching without it):**
+```bash
+cd ai-service
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+
+**MongoDB / Redis (optional):** set `MONGO_URI` to a real MongoDB to persist data
+across restarts; set `REDIS_HOST`/`REDIS_URL` to enable response caching. Both are
+skipped gracefully when absent.
 
 ## Environment Configuration
 

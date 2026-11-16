@@ -39,7 +39,17 @@ app.use(
 );
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
+app.use(
+  '/uploads',
+  (req, res, next) => {
+    // Helmet's default same-origin CORP header blocks <img> tags from a
+    // different origin (client on :5173/Vercel, API on :5000/Render) from
+    // loading these files, even though CORS otherwise allows the request.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  },
+  express.static(path.join(__dirname, '..', 'uploads'))
+);
 app.use(morgan(NODE_ENV === 'production' ? 'combined' : 'dev'));
 
 const authRateLimiter = rateLimit({

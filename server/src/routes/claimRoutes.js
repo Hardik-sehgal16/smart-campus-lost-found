@@ -1,6 +1,12 @@
 const express = require('express');
 const { body } = require('express-validator');
-const { createClaim, getClaims, approveClaim, rejectClaim } = require('../controllers/claimController');
+const {
+  createClaim,
+  getClaims,
+  approveClaim,
+  rejectClaim,
+  collectClaim,
+} = require('../controllers/claimController');
 const authMiddleware = require('../middleware/authMiddleware');
 const roleMiddleware = require('../middleware/roleMiddleware');
 
@@ -19,5 +25,6 @@ router.post(
 router.get('/claims', authMiddleware, getClaims);
 router.put('/claims/:id/approve', authMiddleware, roleMiddleware('security', 'admin'), approveClaim);
 router.put('/claims/:id/reject', authMiddleware, roleMiddleware('security', 'admin'), rejectClaim);
+router.put('/claims/:id/collect', authMiddleware, collectClaim);
 
 module.exports = router;

@@ -21,6 +21,16 @@ const itemSchema = new mongoose.Schema({
     enum: ['electronics', 'bags', 'documents', 'accessories', 'keys', 'clothing', 'other'],
     required: true,
   },
+  color: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  brand: {
+    type: String,
+    trim: true,
+    default: '',
+  },
   location: {
     type: String,
     enum: ['Library', 'Block A', 'Block B', 'Block C', 'Cafeteria', 'Sports Complex', 'Hostel', 'Parking', 'Other'],
@@ -47,5 +57,10 @@ const itemSchema = new mongoose.Schema({
     default: Date.now,
   },
 });
+
+itemSchema.index({ reportType: 1, status: 1 });
+itemSchema.index({ category: 1, location: 1 });
+itemSchema.index({ createdAt: -1 });
+itemSchema.index({ title: 'text', description: 'text' });
 
 module.exports = mongoose.model('Item', itemSchema);

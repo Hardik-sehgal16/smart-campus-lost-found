@@ -123,17 +123,11 @@ def location_proximity(loc1: str, loc2: str) -> float:
 def date_proximity(date1: str, date2: str, days_threshold: int = 7) -> float:
     """Calculate date proximity - items found/lost close in time are more likely matches"""
     try:
-        # Try parsing common date formats
-        for fmt in ["%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f"]:
-            try:
-                d1 = datetime.strptime(date1.split('T')[0], "%Y-%m-%d")
-                d2 = datetime.strptime(date2.split('T')[0], "%Y-%m-%d")
-                break
-            except:
-                continue
-        
+        d1 = datetime.strptime(date1.split('T')[0], "%Y-%m-%d")
+        d2 = datetime.strptime(date2.split('T')[0], "%Y-%m-%d")
+
         days_diff = abs((d1 - d2).days)
-        
+
         # Closer in time = higher score
         if days_diff == 0:
             return 1.0
@@ -145,7 +139,7 @@ def date_proximity(date1: str, date2: str, days_threshold: int = 7) -> float:
             return 0.5
         else:
             return 0.1
-    except:
+    except (ValueError, AttributeError, TypeError):
         return 0.5  # Default if parsing fails
 
 

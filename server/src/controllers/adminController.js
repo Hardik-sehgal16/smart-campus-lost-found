@@ -1,5 +1,5 @@
 const User = require('../models/User');
-const { sendSuccess } = require('../utils/response');
+const { sendSuccess, sendError } = require('../utils/response');
 
 const getUsers = async (req, res, next) => {
   try {
@@ -13,12 +13,18 @@ const getUsers = async (req, res, next) => {
 const updateUserRole = async (req, res, next) => {
   try {
     const user = await User.findById(req.params.id);
-    if (!user) return sendSuccess(res, 404, 'User not found');
+    if (!user) return sendError(res, 404, 'User not found');
+
+    if (user._id.toString() === req.user._id.toString() && req.body.role !== 'admin') {
+      return sendError(res, 400, 'You cannot remove your own admin role');
+    }
 
     user.role = req.body.role;
     await user.save();
 
-    return sendSuccess(res, 200, user, 'Role updated successfully');
+    const safeUser = user.toObject();
+    delete safeUser.passwordHash;
+    return sendSuccess(res, 200, safeUser, 'Role updated successfully');
   } catch (error) {
     next(error);
   }

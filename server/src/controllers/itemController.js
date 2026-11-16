@@ -1,5 +1,7 @@
 const { validationResult } = require('express-validator');
 const Item = require('../models/Item');
+const Match = require('../models/Match');
+const Claim = require('../models/Claim');
 const { sendSuccess, sendError } = require('../utils/response');
 
 const createItem = async (req, res, next) => {
@@ -39,7 +41,15 @@ const getItems = async (req, res, next) => {
     if (type) query.reportType = type;
     if (category) query.category = category;
     if (location) query.location = location;
-    if (status) query.status = status;
+    // Once an item is fully collected it's closed out — drop it from the
+    // general listing so the site only shows things still in play. An
+    // explicit status filter (e.g. an admin looking up closed items) still
+    // works normally.
+    if (status) {
+      query.status = status;
+    } else {
+      query.status = { $ne: 'closed' };
+    }
 
     if (keyword) {
       query.$or = [
@@ -78,6 +88,52 @@ const getItems = async (req, res, next) => {
   }
 };
 
+const getStats = async (req, res, next) => {
+  try {
+    const [byType, byCategory, byStatus, totalItems, matchAgg, claimAgg, recent] = await Promise.all([
+      Item.aggregate([{ $group: { _id: '$reportType', count: { $sum: 1 } } }]),
+      Item.aggregate([{ $group: { _id: '$category', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+      Item.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+      Item.countDocuments(),
+      Match.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+      Claim.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+      Item.find().sort({ createdAt: -1 }).limit(5).select('title reportType category createdAt'),
+    ]);
+
+    const toMap = (rows) => rows.reduce((acc, r) => ({ ...acc, [r._id]: r.count }), {});
+    const typeMap = toMap(byType);
+    const statusMap = toMap(byStatus);
+    const matchMap = toMap(matchAgg);
+    const claimMap = toMap(claimAgg);
+
+    const resolved = (statusMap.claimed || 0) + (matchMap.confirmed || 0);
+    const reunitedRate = totalItems ? Math.round((resolved / totalItems) * 100) : 0;
+
+    return sendSuccess(
+      res,
+      200,
+      {
+        totals: {
+          items: totalItems,
+          lost: typeMap.lost || 0,
+          found: typeMap.found || 0,
+          open: statusMap.open || 0,
+          matched: statusMap.matched || 0,
+          claimed: statusMap.claimed || 0,
+        },
+        byCategory: byCategory.map((r) => ({ category: r._id, count: r.count })),
+        matches: { pending: matchMap.pending || 0, confirmed: matchMap.confirmed || 0, dismissed: matchMap.dismissed || 0 },
+        claims: { pending: claimMap.pending || 0, approved: claimMap.approved || 0, rejected: claimMap.rejected || 0 },
+        reunitedRate,
+        recent,
+      },
+      'Stats fetched successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getItemById = async (req, res, next) => {
   try {
     const item = await Item.findById(req.params.id).populate('reportedBy', 'name email role');
@@ -109,7 +165,14 @@ const updateItem = async (req, res, next) => {
       return sendError(res, 403, 'You can only edit your own item');
     }
 
-    Object.assign(item, req.body);
+    const editable = ['title', 'description', 'category', 'location', 'color', 'brand', 'timestamp', 'images'];
+    editable.forEach((field) => {
+      if (req.body[field] !== undefined) item[field] = req.body[field];
+    });
+    // Status is only opened/closed by the owner; moderation flows own the rest.
+    if (req.body.status && ['open', 'closed'].includes(req.body.status)) {
+      item.status = req.body.status;
+    }
     await item.save();
 
     return sendSuccess(res, 200, item, 'Item updated successfully');
@@ -131,10 +194,15 @@ const deleteItem = async (req, res, next) => {
     }
 
     await item.deleteOne();
+    // Clean up anything that referenced it so lists don't show dangling rows.
+    await Promise.all([
+      Match.deleteMany({ $or: [{ lostItem: item._id }, { foundItem: item._id }] }),
+      Claim.deleteMany({ item: item._id }),
+    ]);
     return sendSuccess(res, 200, null, 'Item deleted successfully');
   } catch (error) {
     next(error);
   }
 };
 
-module.exports = { createItem, getItems, getItemById, updateItem, deleteItem };
+module.exports = { createItem, getItems, getStats, getItemById, updateItem, deleteItem };

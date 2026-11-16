@@ -1,22 +1,54 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../api/client';
+import api, { fileUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useSocket } from '../context/SocketContext';
 import { RowSkeleton } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
-import { SparklesIcon } from '../components/Icons';
+import ScoreBreakdown from '../components/ScoreBreakdown';
+import { SparklesIcon, CategoryIcon } from '../components/Icons';
+
+const statusClass = (s) =>
+  s === 'confirmed' ? 'approved' : s === 'dismissed' ? 'rejected' : 'pending';
+
+function MatchItem({ label, item }) {
+  return (
+    <div className="match-side">
+      <span className="match-side-label">{label}</span>
+      {item ? (
+        <Link to={`/items/${item._id}`} className="match-side-item">
+          <div className="match-card-thumb">
+            {item.images?.[0] ? (
+              <img src={fileUrl(item.images[0])} alt={item.title} />
+            ) : (
+              <CategoryIcon category={item.category} width={20} height={20} />
+            )}
+          </div>
+          <div>
+            <strong>{item.title}</strong>
+            <span className="muted small">
+              {item.category} · {item.location}
+            </span>
+          </div>
+        </Link>
+      ) : (
+        <span className="muted small">removed</span>
+      )}
+    </div>
+  );
+}
 
 export default function MyMatches() {
   const { user } = useAuth();
   const toast = useToast();
+  const { socket } = useSocket();
   const [matches, setMatches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const canModerate = user && (user.role === 'security' || user.role === 'admin');
 
-  const load = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     setError('');
     try {
       const res = await api.get('/matches/my-matches');
@@ -26,11 +58,23 @@ export default function MyMatches() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
+
+  // Live-refresh when the server pushes a match event.
+  useEffect(() => {
+    if (!socket) return undefined;
+    const refresh = () => load();
+    socket.on('match:new', refresh);
+    socket.on('match:confirmed', refresh);
+    return () => {
+      socket.off('match:new', refresh);
+      socket.off('match:confirmed', refresh);
+    };
+  }, [socket, load]);
 
   const act = async (matchId, action) => {
     try {
@@ -41,8 +85,6 @@ export default function MyMatches() {
       toast.error(err.response?.data?.message || `Failed to ${action} match`);
     }
   };
-
-  const statusClass = (s) => (s === 'confirmed' ? 'approved' : s === 'dismissed' ? 'rejected' : 'pending');
 
   return (
     <div className="page">
@@ -59,38 +101,25 @@ export default function MyMatches() {
         <EmptyState
           icon={SparklesIcon}
           title="No matches yet"
-          subtitle="Report an item and click “Find matches” on its detail page to search."
+          subtitle="Report an item and hit “Find matches” on its detail page to run the engine."
         />
       ) : (
-        <div className="claim-list">
+        <div className="match-card-grid">
           {matches.map((match) => (
-            <div className="card claim-item" key={match._id}>
-              <div className="claim-item-header">
-                <span className="match-score-lg">{(match.finalScore * 100).toFixed(0)}% match</span>
+            <div className="card match-card" key={match._id}>
+              <div className="match-card-head">
+                <span className="match-score-lg">{Math.round((match.finalScore || 0) * 100)}% match</span>
                 <span className={`status status-claim-${statusClass(match.status)}`}>{match.status}</span>
               </div>
-              <div className="match-pair">
-                <div>
-                  <strong>Lost:</strong>{' '}
-                  {match.lostItem ? (
-                    <Link to={`/items/${match.lostItem._id}`}>
-                      {match.lostItem.category} · {match.lostItem.location}
-                    </Link>
-                  ) : (
-                    'removed'
-                  )}
-                </div>
-                <div>
-                  <strong>Found:</strong>{' '}
-                  {match.foundItem ? (
-                    <Link to={`/items/${match.foundItem._id}`}>
-                      {match.foundItem.category} · {match.foundItem.location}
-                    </Link>
-                  ) : (
-                    'removed'
-                  )}
-                </div>
+
+              <div className="match-sides">
+                <MatchItem label="Lost" item={match.lostItem} />
+                <MatchItem label="Found" item={match.foundItem} />
               </div>
+
+              {match.reason && <p className="match-reason muted small">{match.reason}</p>}
+              <ScoreBreakdown scores={match.componentScores} compact />
+
               {canModerate && match.status === 'pending' && (
                 <div className="btn-row">
                   <button className="btn btn-primary" onClick={() => act(match._id, 'confirm')}>

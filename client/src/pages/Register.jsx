@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { ShieldIcon, SparklesIcon, UsersIcon } from '../components/Icons';
+import { ShieldIcon, SparklesIcon, UsersIcon, CompassIcon } from '../components/Icons';
 
 export default function Register() {
   const { register } = useAuth();
@@ -32,9 +32,11 @@ export default function Register() {
   return (
     <div className="split-auth">
       <div className="split-auth-panel">
-        <Link to="/" className="brand brand-on-panel">
-          <span className="brand-mark">🎒</span>
-          <span>Campus Lost &amp; Found</span>
+        <Link to="/" className="brand">
+          <span className="brand-mark">
+            <CompassIcon />
+          </span>
+          <span>Reclaim</span>
         </Link>
         <h2>Join the campus lost &amp; found network.</h2>
         <p>Create an account to report items, submit claims, and get matched automatically.</p>
@@ -63,6 +65,10 @@ export default function Register() {
             Email
             <input type="email" name="email" value={form.email} onChange={handleChange} required />
           </label>
+          <p className="muted small">
+            Campus security staff sign up with a <code>@security.com</code> address, admins with{' '}
+            <code>@admin.com</code> — everyone else gets a standard student account.
+          </p>
           <label>
             Password
             <input

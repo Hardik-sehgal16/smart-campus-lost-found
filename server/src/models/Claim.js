@@ -18,12 +18,16 @@ const claimSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'approved', 'rejected'],
+    enum: ['pending', 'approved', 'rejected', 'collected'],
     default: 'pending',
   },
   verifiedBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
+    default: null,
+  },
+  collectedAt: {
+    type: Date,
     default: null,
   },
   createdAt: {

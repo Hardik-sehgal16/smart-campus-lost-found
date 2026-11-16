@@ -2,9 +2,17 @@ const redis = require('redis');
 
 const client = redis.createClient({
   url: process.env.REDIS_URL || 'redis://localhost:6379',
+  // Don't keep retrying a Redis that isn't there — the app runs fine without it.
+  socket: { reconnectStrategy: false },
 });
 
-client.on('error', (err) => console.error('Redis error:', err));
+let redisReady = false;
+client.on('ready', () => {
+  redisReady = true;
+});
+client.on('error', (err) => {
+  if (redisReady) console.error('Redis error:', err.message);
+});
 
 const connectRedis = async () => {
   if (!process.env.REDIS_URL && !process.env.REDIS_HOST) {
@@ -28,7 +36,7 @@ const connectRedis = async () => {
 };
 
 const cacheMiddleware = async (req, res, next) => {
-  if (req.method !== 'GET' || !req.originalUrl.startsWith('/api/items')) {
+  if (!redisReady || req.method !== 'GET' || !req.originalUrl.startsWith('/api/items')) {
     return next();
   }
 

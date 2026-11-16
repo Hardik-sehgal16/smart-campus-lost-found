@@ -1,9 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import api, { fileUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { CategoryIcon, MapPinIcon, SparklesIcon, ChevronLeftIcon } from '../components/Icons';
+import ScoreBreakdown from '../components/ScoreBreakdown';
+import {
+  CategoryIcon,
+  MapPinIcon,
+  SparklesIcon,
+  ChevronLeftIcon,
+  EditIcon,
+  ClockIcon,
+} from '../components/Icons';
 
 export default function ItemDetail() {
   const { id } = useParams();
@@ -22,7 +30,7 @@ export default function ItemDetail() {
   const [matches, setMatches] = useState(null);
   const [matching, setMatching] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -33,17 +41,32 @@ export default function ItemDetail() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  const loadMatches = useCallback(async () => {
+    try {
+      const res = await api.get('/matches/my-matches');
+      const related = (res.data.data || []).filter(
+        (m) => m.lostItem?._id === id || m.foundItem?._id === id
+      );
+      setMatches(related);
+    } catch {
+      /* matches are best-effort on this screen */
+    }
+  }, [id]);
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [load]);
 
   const isOwner = user && item && item.reportedBy?._id === user.id;
 
+  useEffect(() => {
+    if (isOwner) loadMatches();
+  }, [isOwner, loadMatches]);
+
   const handleDelete = async () => {
-    if (!window.confirm('Delete this item permanently?')) return;
+    if (!window.confirm('Delete this item permanently? Any claims and matches on it are removed too.')) return;
     try {
       await api.delete(`/items/${id}`);
       toast.success('Item deleted');
@@ -70,11 +93,14 @@ export default function ItemDetail() {
 
   const handleFindMatches = async () => {
     setMatching(true);
-    setMatches(null);
     try {
-      const res = await api.post('/matches/find', { itemId: id, threshold: 0.5 });
-      setMatches(res.data.data.matches || []);
-      toast.success(`Found ${res.data.data.totalMatches} potential match(es).`);
+      const res = await api.post('/matches/find', { itemId: id, threshold: 0.4 });
+      const { totalMatches, source } = res.data.data;
+      toast.success(
+        `Found ${totalMatches} potential match${totalMatches === 1 ? '' : 'es'}` +
+          (source === 'local' ? ' (local engine).' : '.')
+      );
+      await Promise.all([load(), loadMatches()]);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Matching failed');
     } finally {
@@ -99,6 +125,13 @@ export default function ItemDetail() {
     );
   if (error && !item) return <div className="alert alert-error">{error}</div>;
   if (!item) return null;
+
+  const canClaim =
+    user &&
+    !isOwner &&
+    item.reportType === 'found' &&
+    ['open', 'matched'].includes(item.status) &&
+    !claimSubmitted;
 
   return (
     <div className="page item-detail">
@@ -127,10 +160,14 @@ export default function ItemDetail() {
             <span className="chip">
               <CategoryIcon category={item.category} width={13} height={13} /> {item.category}
             </span>
+            {item.color && <span className="chip">{item.color}</span>}
+            {item.brand && <span className="chip">{item.brand}</span>}
             <span className="chip">
               <MapPinIcon width={13} height={13} /> {item.location}
             </span>
-            <span className="chip">{new Date(item.timestamp).toLocaleString()}</span>
+            <span className="chip">
+              <ClockIcon width={13} height={13} /> {new Date(item.timestamp).toLocaleString()}
+            </span>
           </p>
           <p className="item-detail-desc">{item.description}</p>
           <p className="muted small">
@@ -139,37 +176,23 @@ export default function ItemDetail() {
 
           {isOwner && (
             <div className="btn-row">
-              <button className="btn btn-ghost" onClick={handleFindMatches} disabled={matching}>
+              <button className="btn btn-primary" onClick={handleFindMatches} disabled={matching}>
                 <SparklesIcon width={15} height={15} /> {matching ? 'Searching…' : 'Find matches'}
               </button>
+              <Link className="btn btn-ghost" to={`/items/${id}/edit`}>
+                <EditIcon width={15} height={15} /> Edit
+              </Link>
               <button className="btn btn-danger" onClick={handleDelete}>
                 Delete
               </button>
             </div>
           )}
 
-          {matches && (
-            <div className="match-results">
-              {matches.length === 0 ? (
-                <p className="muted small">No matches above the threshold yet — check back later.</p>
-              ) : (
-                <ul className="match-list">
-                  {matches.map((m, i) => (
-                    <li key={i}>
-                      <span className="match-score">{(m.score * 100).toFixed(0)}%</span>
-                      {m.reason || 'partial match'}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {user && !isOwner && item.reportType === 'found' && item.status === 'open' && !claimSubmitted && (
+          {canClaim && (
             <form className="claim-form" onSubmit={handleClaim}>
               <h3>Claim this item</h3>
               <textarea
-                placeholder="Describe something only the owner would know (e.g. a scratch, contents, serial number)…"
+                placeholder="Describe something only the owner would know (a scratch, the contents, a serial number)…"
                 value={claimText}
                 onChange={(e) => setClaimText(e.target.value)}
                 required
@@ -182,16 +205,83 @@ export default function ItemDetail() {
           )}
 
           {claimSubmitted && (
-            <div className="alert alert-info">Your claim was submitted and is pending review.</div>
+            <div className="alert alert-info">
+              Claim submitted — campus security will review your proof. Track it and see your next
+              step in <Link to="/my-claims">My Claims</Link>.
+            </div>
           )}
 
           {!user && (
             <div className="alert alert-info">
-              <Link to="/login">Log in</Link> to claim this item.
+              <Link to="/login" state={{ from: `/items/${id}` }}>
+                Log in
+              </Link>{' '}
+              to claim this item.
             </div>
           )}
         </div>
       </div>
+
+      {isOwner && (
+        <section className="detail-matches">
+          <div className="page-header">
+            <h2>
+              <SparklesIcon width={18} height={18} /> Potential matches
+            </h2>
+            <p className="muted">
+              How the engine scored the opposite-type reports against this one. Security confirms the real pairing.
+            </p>
+          </div>
+
+          {matches === null ? (
+            <p className="muted small">Loading…</p>
+          ) : matches.length === 0 ? (
+            <div className="card center muted">
+              No matches yet. Click <strong>Find matches</strong> above to run the engine.
+            </div>
+          ) : (
+            <div className="match-card-grid">
+              {matches.map((m) => {
+                const other = m.lostItem?._id === id ? m.foundItem : m.lostItem;
+                return (
+                  <div className="card match-card" key={m._id}>
+                    <div className="match-card-head">
+                      <span className="match-score-lg">{Math.round((m.finalScore || 0) * 100)}%</span>
+                      <span className={`status status-claim-${
+                        m.status === 'confirmed' ? 'approved' : m.status === 'dismissed' ? 'rejected' : 'pending'
+                      }`}>
+                        {m.status}
+                      </span>
+                    </div>
+                    {other ? (
+                      <Link to={`/items/${other._id}`} className="match-card-item">
+                        <div className="match-card-thumb">
+                          {other.images?.[0] ? (
+                            <img src={fileUrl(other.images[0])} alt={other.title} />
+                          ) : (
+                            <CategoryIcon category={other.category} width={22} height={22} />
+                          )}
+                        </div>
+                        <div>
+                          <strong>{other.title}</strong>
+                          <span className="muted small">
+                            {other.category} · {other.location}
+                          </span>
+                        </div>
+                      </Link>
+                    ) : (
+                      <p className="muted small">The other item was removed.</p>
+                    )}
+                    {m.reason && <p className="match-reason muted small">{m.reason}</p>}
+                    <ScoreBreakdown scores={m.componentScores} compact />
+                    {m.source && <p className="match-source muted small">engine: {m.source}</p>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
